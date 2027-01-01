@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Menu, X, ChevronRight } from 'lucide-react';
 import { NAV_SECTIONS, NAV_ITEMS } from './navConfig';
 import { useSupabaseUser } from '../hooks/useSupabaseUser';
-import { useAuthModal } from './AuthProvider';
+import { useAuthModal } from '../hooks/useAuthModal';
 
 const PAGE_TITLES = NAV_ITEMS.reduce((acc, item) => {
   acc[item.to] = item.label;

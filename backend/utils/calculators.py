@@ -10,8 +10,15 @@ SELL_TAX        = 0.0125   # 1.25% tax on sell orders (when someone buys your se
 
 SKILL_NAMES = [
     "farming", "mining", "combat", "foraging", "fishing",
-    "enchanting", "alchemy", "carpentry", "runecrafting", "social",
+    "enchanting", "alchemy", "taming", "carpentry", "runecrafting", "social",
 ]
+
+# Highest level of each skill. Skills that are not listed go to 60.
+# Source: https://api.hypixel.net/v2/resources/skyblock/skills
+SKILL_CAPS = {
+    "foraging": 57, "fishing": 50, "alchemy": 50, "carpentry": 50,
+    "runecrafting": 25, "social": 25,
+}
 
 SKILL_XP_TABLE = [
     0, 50, 175, 375, 675, 1175, 1925, 2925, 4425, 6425, 9925,
@@ -21,7 +28,17 @@ SKILL_XP_TABLE = [
     17322425, 19222425, 21222425, 23322425, 25522425, 27822425, 30222425,
     32722425, 35322425, 38072425, 40972425, 44072425, 47472425, 51172425,
     55172425, 59472425, 64072425, 68972425, 74172425, 79672425, 85472425,
-    91572425, 97972425, 104672425,
+    91572425, 97972425, 104672425, 111672425,
+]
+
+RUNECRAFTING_XP_TABLE = [
+    0, 50, 150, 275, 435, 635, 885, 1200, 1600, 2100, 2725, 3510, 4510, 5760, 7325, 9325, 11825,
+    14950, 18950, 23950, 30200, 38050, 47850, 60100, 75400, 94450,
+]
+
+SOCIAL_XP_TABLE = [
+    0, 50, 150, 300, 550, 1050, 1800, 2800, 4050, 5550, 7550, 10050, 13050, 16800, 21300, 27300,
+    35300, 45300, 57800, 72800, 92800, 117800, 147800, 182800, 222800, 272800,
 ]
 
 DUNGEON_XP_TABLE = [
@@ -30,7 +47,19 @@ DUNGEON_XP_TABLE = [
     356640, 488640, 668640, 911640, 1239640, 1684640, 2284640, 3084640,
     4149640, 5559640, 7459640, 9959640, 13259640, 17559640, 23159640,
     30359640, 39559640, 51559640,
+    # 41 to 50
+    66559640, 85559640, 109559640, 139559640, 177559640, 225559640, 285559640, 360559640,
+    453559640, 569809640,
 ]
+
+
+def skill_xp_table(skill: str) -> list[int]:
+    """Total XP for each level of a skill, up to its highest level."""
+    table = {
+        "runecrafting": RUNECRAFTING_XP_TABLE,
+        "social": SOCIAL_XP_TABLE,
+    }.get(skill, SKILL_XP_TABLE)
+    return table[:SKILL_CAPS.get(skill, 60) + 1]
 
 
 # ---------------------------------------------------------------------------
@@ -91,6 +120,27 @@ def analyze_bazaar(raw: dict, min_volume: int = 1000, min_margin: float = 2.0) -
     return results
 
 
+def list_prices(raw: dict) -> list[dict]:
+    """
+    Returns the price of every bazaar product, whether or not it is a good flip.
+
+    buy_price is the lowest sell offer and sell_price is the highest buy order,
+    the same as in analyze_bazaar. A price is 0 when nobody offers.
+    """
+    items = []
+    for item_id, data in raw.get("products", {}).items():
+        quick = data.get("quick_status", {})
+        items.append({
+            "item_id":       item_id,
+            "name":          _format_name(item_id),
+            "buy_price":     round(quick.get("buyPrice", 0), 2),
+            "sell_price":    round(quick.get("sellPrice", 0), 2),
+            "weekly_volume": min(quick.get("buyMovingWeek", 0), quick.get("sellMovingWeek", 0)),
+        })
+    items.sort(key=lambda item: item["name"])
+    return items
+
+
 def _format_name(item_id: str) -> str:
     return item_id.replace("_", " ").title()
 
@@ -149,7 +199,7 @@ def analyze_profile(profile_data: dict, uuid: str) -> dict:
         v2_key = f"SKILL_{skill.upper()}"
         v1_key = f"experience_skill_{skill}"
         xp     = float(skill_exp_v2.get(v2_key) or member.get(v1_key) or 0)
-        level, progress = xp_to_level(xp, SKILL_XP_TABLE)
+        level, progress = xp_to_level(xp, skill_xp_table(skill))
         skills[skill] = {"level": level, "xp": xp, "progress": progress}
         if skill not in ("runecrafting", "social", "carpentry"):
             skill_sum   += level

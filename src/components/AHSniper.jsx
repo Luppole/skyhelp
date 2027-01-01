@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { Target, RefreshCw, Zap, AlertTriangle, ChevronUp, ChevronDown } from 'lucide-react';
 import { useFetch } from '../hooks/useFetch';
+import { useNow } from '../hooks/useNow';
 import PageHeader from './ui/PageHeader';
 import DataAge from './ui/DataAge';
 import { SkeletonTable } from './ui/Skeleton';
@@ -58,6 +59,7 @@ function SortHeader({ col, sortKey, setSortKey, style, children }) {
 }
 
 export default function AHSniper() {
+  const now = useNow(30_000);
   const [threshold, setThreshold] = useUserData('sniper_threshold', 20);
   const [minProfit, setMinProfit] = useUserData('sniper_min_profit', 100000);
   const [category, setCategory]   = useUserData('sniper_category', 'all');
@@ -172,15 +174,15 @@ export default function AHSniper() {
         <div className="table-wrap">
           <table style={{ tableLayout: 'fixed', width: '100%' }}>
             <colgroup>
-              <col style={{ width: 36 }} />   {/* # */}
-              <col style={{ width: '30%' }} /> {/* Item */}
-              <col style={{ width: 100 }} />  {/* Rarity */}
-              <col style={{ width: 120 }} />  {/* Listed */}
-              <col style={{ width: 120 }} />  {/* Median */}
-              <col style={{ width: 90 }} />   {/* % Below */}
-              <col style={{ width: 120 }} />  {/* Profit */}
-              <col style={{ width: 72 }} />   {/* Time left */}
-              <col style={{ width: 64 }} />   {/* Listings */}
+              <col style={{ width: 36 }} />
+              <col style={{ width: '30%' }} />
+              <col style={{ width: 100 }} />
+              <col style={{ width: 120 }} />
+              <col style={{ width: 120 }} />
+              <col style={{ width: 90 }} />
+              <col style={{ width: 120 }} />
+              <col style={{ width: 72 }} />
+              <col style={{ width: 64 }} />
             </colgroup>
             <thead>
               <tr>
@@ -202,7 +204,7 @@ export default function AHSniper() {
               {sorted.slice(0, 80).map((s, i) => {
                 const isHot = s.pct_below >= 40;
                 const timeStr = fmtTime(s.end_time);
-                const timeSoon = s.end_time && (s.end_time - Date.now()) < 300_000; // < 5 min
+                const timeSoon = s.end_time && (s.end_time - now) < 300_000; // < 5 min
                 return (
                   <tr key={s.uuid ?? i} className={isHot ? 'snipe-row--hot clickable-row' : 'clickable-row'}>
                     <td style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: 12 }}>{i + 1}</td>

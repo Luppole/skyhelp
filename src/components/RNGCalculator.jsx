@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { Dice6, Target, Clock, TrendingDown, Zap, AlertTriangle } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts';
 import PageHeader from './ui/PageHeader';
@@ -67,10 +67,10 @@ export default function RNGCalculator() {
 
   const preset = PRESETS.find(p => p.id === presetId) || PRESETS[0];
 
-  // Sync base chance when preset changes
-  useEffect(() => {
-    setBaseChance(preset.base);
-  }, [presetId]);
+  function selectPreset(id) {
+    setPresetId(id);
+    setBaseChance(PRESETS.find(p => p.id === id).base);
+  }
 
   const { p, expected, milestones, chartData, dryResult } = useMemo(() => {
     const p = effectiveChance(
@@ -131,7 +131,7 @@ export default function RNGCalculator() {
         {/* Item selector */}
         <div className="field" style={{ marginBottom: 14 }}>
           <label>Item</label>
-          <select value={presetId} onChange={e => setPresetId(e.target.value)} style={{ width: '100%', maxWidth: 360 }}>
+          <select value={presetId} onChange={e => selectPreset(e.target.value)} style={{ width: '100%', maxWidth: 360 }}>
             {PRESETS.map(p => (
               <option key={p.id} value={p.id}>{p.name}</option>
             ))}

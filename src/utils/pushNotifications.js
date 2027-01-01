@@ -82,5 +82,7 @@ export async function unsubscribeFromPush(userId) {
       headers: { 'Content-Type': 'application/json' },
       body:    JSON.stringify({ endpoint: sub.endpoint, user_id: userId }),
     });
-  } catch {}
+  } catch (err) {
+    console.warn('[push] failed to remove subscription from server:', err);
+  }
 }

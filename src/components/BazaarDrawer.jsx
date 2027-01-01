@@ -8,32 +8,32 @@ import { fetchBazaarHistory, fetchBazaarHistoryLong, formatCoins } from '../util
 import ItemIcon from './ui/ItemIcon';
 
 export default function BazaarDrawer({ item, onClose, watchlist, onToggleWatch }) {
-  const [history, setHistory]     = useState(null);
-  const [histLoading, setLoading] = useState(false);
-  const [range, setRange] = useState('12h');
-  const [metrics, setMetrics] = useState(null);
+  const [range, setRange]   = useState('12h');
+  const [result, setResult] = useState(null);
+
+  const itemId = item?.item_id;
+  const key    = `${itemId}:${range}`;
 
   useEffect(() => {
-    if (!item) return;
+    if (!itemId) return;
     const controller = new AbortController();
-    setLoading(true);
-    setHistory(null);
-    const fetcher = range === '12h'
-      ? fetchBazaarHistory(item.item_id, { signal: controller.signal })
-      : fetchBazaarHistoryLong(item.item_id, range === '7d' ? '7d' : '30d', { signal: controller.signal });
+    const options    = { signal: controller.signal };
+    const fetcher    = range === '12h'
+      ? fetchBazaarHistory(itemId, options)
+      : fetchBazaarHistoryLong(itemId, range, options);
 
     fetcher
-      .then(d => {
-        setHistory(d?.history ?? []);
-        setMetrics(d?.metrics ?? null);
-      })
-      .catch(() => {
-        setHistory([]);
-        setMetrics(null);
-      })
-      .finally(() => setLoading(false));
+      .then(d => ({ history: d?.history ?? [], metrics: d?.metrics ?? null }))
+      .catch(() => ({ history: [], metrics: null }))
+      .then(next => { if (!controller.signal.aborted) setResult({ key, ...next }); });
     return () => controller.abort();
-  }, [item?.item_id, range]);
+  }, [itemId, range, key]);
+
+  // Until the answer for this item and range arrives, show it as loading.
+  const current     = result?.key === key ? result : null;
+  const history     = current?.history ?? null;
+  const metrics     = current?.metrics ?? null;
+  const histLoading = !current;
 
   const { chartData } = useMemo(() => {
     const raw = history ?? [];

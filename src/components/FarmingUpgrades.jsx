@@ -5,7 +5,7 @@ import { fetchEnchantPrices, formatCoins } from '../utils/api';
 import { useFetch } from '../hooks/useFetch';
 import DataAge from './ui/DataAge';
 import { useSupabaseUser } from '../hooks/useSupabaseUser';
-import { useAuthModal } from './AuthProvider';
+import { useAuthModal } from '../hooks/useAuthModal';
 import { fetchUserData, saveUserData } from '../utils/supabaseStore';
 
 // ── Constants ────────────────────────────────────────────────────────────────
@@ -17,10 +17,10 @@ const CROPS = [
   { name: 'Pumpkin',     key: 'turbo_pumpkin',   bz: 'TURBO_PUMPKIN'   },
   { name: 'Melon',       key: 'turbo_melon',     bz: 'TURBO_MELON'     },
   { name: 'Mushroom',    key: 'turbo_mushrooms', bz: 'TURBO_MUSHROOMS' },
-  { name: 'Cocoa Beans', key: 'turbo_cocoa',     bz: 'TURBO_COCOA'     },
+  { name: 'Cocoa Beans', key: 'turbo_cocoa',     bz: 'TURBO_COCO'      },
   { name: 'Sugar Cane',  key: 'turbo_cane',      bz: 'TURBO_CANE'      },
   { name: 'Nether Wart', key: 'turbo_warts',     bz: 'TURBO_WARTS'     },
-  { name: 'Cactus',      key: 'turbo_cacti',     bz: 'TURBO_CACTI'     },
+  { name: 'Cactus',      key: 'turbo_cacti',     bz: 'TURBO_CACTUS'    },
 ];
 
 const GLOBAL_ENCHANTS = [
@@ -225,8 +225,11 @@ function LevelSelect({ value, max, onChange }) {
 
 // ── Main component ────────────────────────────────────────────────────────────
 
+const NO_PRICES = {};
+
 export default function FarmingUpgrades() {
   const { user } = useSupabaseUser();
+  const userId = user?.id;
   const { openAuth } = useAuthModal();
   const [setup, setSetup]         = useState(DEFAULT_SETUP);
   const [saved, setSaved]         = useState(true);
@@ -238,11 +241,11 @@ export default function FarmingUpgrades() {
 
   // Load saved setup from Supabase on sign-in
   useEffect(() => {
-    if (!user) return;
-    fetchUserData(user.id, 'farming_setup').then(data => {
+    if (!userId) return;
+    fetchUserData(userId, 'farming_setup').then(data => {
       if (data) setSetup({ ...DEFAULT_SETUP, ...data });
     });
-  }, [user?.id]);
+  }, [userId]);
 
   // Fetch BZ enchant prices (cached 90s)
   const { data: priceData, loading: pricesLoading, reload, lastFetchedAt } = useFetch(
@@ -250,7 +253,7 @@ export default function FarmingUpgrades() {
     [],
     { refreshInterval: 120_000 }
   );
-  const prices = priceData?.prices ?? {};
+  const prices = priceData?.prices ?? NO_PRICES;
 
   // Computed upgrades
   const upgrades = useMemo(() => buildUpgrades(setup, prices), [setup, prices]);

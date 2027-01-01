@@ -1,67 +1,51 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
 import { Cpu, RefreshCw } from 'lucide-react';
 import PageHeader from './ui/PageHeader';
-import { MINIONS, FUELS, STORAGES, TIER_DELAYS, MINION_CATEGORIES, calcMinionProfit } from '../data/minions';
-import { formatCoins } from '../utils/api';
+import { useFetch } from '../hooks/useFetch';
+import { MINIONS, FUELS, MINION_CATEGORIES, calcMinionProfit, fuelCostPerDay } from '../data/minions';
+import { fetchBazaarPrices, formatCoins } from '../utils/api';
 
 export default function MinionCalc() {
   const [category, setCategory]   = useState('All');
   const [minionId, setMinionId]   = useState(MINIONS[0].id);
-  const [tier, setTier]           = useState(12);
+  const [wantedTier, setTier]     = useState(11);
   const [fuelId, setFuelId]       = useState('none');
   const [itemPrice, setItemPrice] = useState('');
-  const [autoPrice, setAutoPrice] = useState(null);
-  const [loadingPrice, setLoadingPrice] = useState(false);
-  const [compareMode, setCompareMode] = useState(false);
+  const { data, loading, reload } = useFetch(fetchBazaarPrices);
 
-  const minion = MINIONS.find(m => m.id === minionId) || MINIONS[0];
-  const fuel   = FUELS.find(f => f.id === fuelId) || FUELS[0];
-  const filteredMinions = category === 'All' ? MINIONS : MINIONS.filter(m => m.category === category);
+  const minion  = MINIONS.find(m => m.id === minionId) || MINIONS[0];
+  const fuel    = FUELS.find(f => f.id === fuelId) || FUELS[0];
+  const inCategory = c => (c === 'All' ? MINIONS : MINIONS.filter(m => m.category === c));
+  const maxTier = minion.delays.length;
+  const tier    = Math.min(wantedTier, maxTier);
 
-  const price = itemPrice !== '' ? Number(itemPrice) : (autoPrice ?? 0);
-  const result = price > 0 ? calcMinionProfit(minion, tier, fuel, price) : null;
+  const prices    = Object.fromEntries((data?.items ?? []).map(i => [i.item_id, i.sell_price]));
+  const autoPrice = prices[minion.bazaarId] || null;
+  const price     = itemPrice !== '' ? Number(itemPrice) : (autoPrice ?? 0);
+  const fuelCost  = fuelCostPerDay(fuel, prices);
 
-  // Auto-fetch bazaar price for the minion's output item
-  const fetchBazaarPrice = useCallback(async () => {
-    if (!minion.bazaarId) return;
-    setLoadingPrice(true);
-    try {
-      const r = await fetch(`/api/bazaar/flips?min_volume=0&min_margin=0&limit=500`);
-      const data = await r.json();
-      const match = data.flips?.find(f => f.item_id === minion.bazaarId);
-      if (match) setAutoPrice(match.sell_price);
-    } catch {}
-    finally { setLoadingPrice(false); }
-  }, [minion.bazaarId]);
+  const tiers = minion.delays.map((delay, i) => ({
+    tier: i + 1,
+    delay,
+    ...(price > 0 ? calcMinionProfit(minion, i + 1, fuel, price, fuelCost ?? 0) : null),
+  }));
+  const result    = price > 0 ? tiers[tier - 1] : null;
+  const dailyGain = result && tier < maxTier ? tiers[tier].netPerDay - result.netPerDay : 0;
 
-  useEffect(() => {
+  function selectMinion(id) {
+    setMinionId(id);
     setItemPrice('');
-    setAutoPrice(null);
-    fetchBazaarPrice();
-  }, [minionId, fetchBazaarPrice]);
-
-  // Build comparison data across all tiers
-  const tierComparison = Array.from({ length: 12 }, (_, i) => {
-    const t = i + 1;
-    const r = price > 0 ? calcMinionProfit(minion, t, fuel, price) : null;
-    return { tier: t, delay: TIER_DELAYS[i], ...r };
-  });
-
-  // Upgrade ROI
-  const currentTierResult = price > 0 ? calcMinionProfit(minion, tier, fuel, price) : null;
-  const nextTierResult    = tier < 12 && price > 0 ? calcMinionProfit(minion, tier + 1, fuel, price) : null;
-  const dailyGain = nextTierResult && currentTierResult
-    ? nextTierResult.netPerDay - currentTierResult.netPerDay : 0;
+  }
 
   return (
     <div className="page">
       <PageHeader
         icon={Cpu}
         title="Minion Profit Calculator"
-        description="Calculate coins/hour for any minion with any fuel and storage setup."
+        description="Estimate what any minion earns with any fuel, at live bazaar prices."
         actions={
-          <button className="btn-secondary btn-sm" onClick={fetchBazaarPrice} disabled={loadingPrice}>
-            <RefreshCw size={13} className={loadingPrice ? 'spin' : ''} /> Refresh Prices
+          <button className="btn-secondary btn-sm" onClick={reload} disabled={loading}>
+            <RefreshCw size={13} className={loading ? 'spin' : ''} /> Refresh Prices
           </button>
         }
       />
@@ -77,7 +61,7 @@ export default function MinionCalc() {
               {MINION_CATEGORIES.map(c => (
                 <button key={c}
                   className={`tab-pill ${category === c ? 'tab-pill--active' : ''}`}
-                  onClick={() => { setCategory(c); setMinionId(filteredMinions[0]?.id ?? MINIONS[0].id); }}>
+                  onClick={() => { setCategory(c); selectMinion(inCategory(c)[0].id); }}>
                   {c}
                 </button>
               ))}
@@ -86,8 +70,8 @@ export default function MinionCalc() {
 
           <div className="field">
             <label>Minion Type</label>
-            <select value={minionId} onChange={e => setMinionId(e.target.value)}>
-              {filteredMinions.map(m => (
+            <select value={minionId} onChange={e => selectMinion(e.target.value)}>
+              {inCategory(category).map(m => (
                 <option key={m.id} value={m.id}>{m.emoji} {m.name}</option>
               ))}
             </select>
@@ -95,10 +79,10 @@ export default function MinionCalc() {
 
           <div className="field">
             <label>Tier — T{tier}</label>
-            <input type="range" min={1} max={12} value={tier}
+            <input type="range" min={1} max={maxTier} value={tier}
               onChange={e => setTier(+e.target.value)} />
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-dim)' }}>
-              <span>T1</span><span>T12</span>
+              <span>T1</span><span>T{maxTier}</span>
             </div>
           </div>
 
@@ -107,7 +91,7 @@ export default function MinionCalc() {
             <select value={fuelId} onChange={e => setFuelId(e.target.value)}>
               {FUELS.map(f => (
                 <option key={f.id} value={f.id}>
-                  {f.label} ({f.speedMult}× speed, {f.costPerDay > 0 ? formatCoins(f.costPerDay) + '/day' : 'free'})
+                  {f.label}{f.speed > 0 && ` (+${Math.round(f.speed * 100)}% speed)`}{f.output > 1 && ` (${f.output}× items)`}
                 </option>
               ))}
             </select>
@@ -130,7 +114,7 @@ export default function MinionCalc() {
               <StatLine label="Actions/hour"   value={result.actionsPerHour.toLocaleString()} />
               <StatLine label="Items/hour"     value={result.itemsPerHour.toLocaleString()} />
               <StatLine label="Delay/action"   value={`${result.effectiveDelay}s`} />
-              <StatLine label="Fuel cost/day"  value={fuel.costPerDay > 0 ? `−${formatCoins(fuel.costPerDay)}` : 'Free'} color={fuel.costPerDay > 0 ? 'var(--red)' : 'var(--green)'} />
+              <StatLine label="Fuel cost/day"  value={fuelCost == null ? 'Price unknown' : fuelCost > 0 ? `−${formatCoins(fuelCost)}` : 'None'} color={fuelCost === 0 ? 'var(--green)' : 'var(--red)'} />
               <div style={{ borderTop: '1px solid var(--border)', marginTop: 4, paddingTop: 8 }}>
                 <StatLine label="Coins/hour"   value={formatCoins(result.coinsPerHour)} color="var(--gold)" bold />
                 <StatLine label="Coins/day"    value={formatCoins(result.coinsPerDay)} color="var(--gold)" bold />
@@ -175,7 +159,7 @@ export default function MinionCalc() {
                     </tr>
                   </thead>
                   <tbody>
-                    {tierComparison.map(row => (
+                    {tiers.map(row => (
                       <tr key={row.tier} style={{ opacity: row.tier === tier ? 1 : 0.65 }}>
                         <td>
                           <span className={row.tier === tier ? 'tag tag-gold' : 'text-muted'}>

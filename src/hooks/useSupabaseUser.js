@@ -6,10 +6,7 @@ export function useSupabaseUser() {
   const [loading, setLoading] = useState(supabaseEnabled);
 
   useEffect(() => {
-    if (!supabaseEnabled || !supabase) {
-      setLoading(false);
-      return;
-    }
+    if (!supabaseEnabled || !supabase) return;
     let mounted = true;
     supabase.auth.getUser().then(({ data }) => {
       if (mounted) {

@@ -7,7 +7,7 @@ const SELL_TAX = 0.0125;
 
 // ── Calculators ────────────────────────────────────────────────────────────
 
-export function calcBazaarFlip(buyPrice, sellPrice, quantity, useBuyOrder = true) {
+export function calcBazaarFlip(buyPrice, sellPrice, quantity) {
   const effectiveBuy  = Number(buyPrice);
   const effectiveSell = Number(sellPrice) * (1 - SELL_TAX);
   const profitPer     = effectiveSell - effectiveBuy;
@@ -69,7 +69,17 @@ export const SKILL_XP_TABLE = [
   17322425, 19222425, 21222425, 23322425, 25522425, 27822425, 30222425,
   32722425, 35322425, 38072425, 40972425, 44072425, 47472425, 51172425,
   55172425, 59472425, 64072425, 68972425, 74172425, 79672425, 85472425,
-  91572425, 97972425, 104672425,
+  91572425, 97972425, 104672425, 111672425,
+];
+
+const RUNECRAFTING_XP_TABLE = [
+  0, 50, 150, 275, 435, 635, 885, 1200, 1600, 2100, 2725, 3510, 4510, 5760, 7325, 9325, 11825,
+  14950, 18950, 23950, 30200, 38050, 47850, 60100, 75400, 94450,
+];
+
+const SOCIAL_XP_TABLE = [
+  0, 50, 150, 300, 550, 1050, 1800, 2800, 4050, 5550, 7550, 10050, 13050, 16800, 21300, 27300,
+  35300, 45300, 57800, 72800, 92800, 117800, 147800, 182800, 222800, 272800,
 ];
 
 export const DUNGEON_XP_TABLE = [
@@ -78,12 +88,27 @@ export const DUNGEON_XP_TABLE = [
   356640, 488640, 668640, 911640, 1239640, 1684640, 2284640, 3084640,
   4149640, 5559640, 7459640, 9959640, 13259640, 17559640, 23159640,
   30359640, 39559640, 51559640,
+  // 41 to 50
+  66559640, 85559640, 109559640, 139559640, 177559640, 225559640, 285559640, 360559640, 453559640,
+  569809640,
 ];
 
 export const SKILL_NAMES = [
   'farming', 'mining', 'combat', 'foraging', 'fishing',
-  'enchanting', 'alchemy', 'carpentry', 'runecrafting', 'social',
+  'enchanting', 'alchemy', 'taming', 'carpentry', 'runecrafting', 'social',
 ];
+
+// Highest level of each skill. Skills that are not listed go to 60.
+// Source: https://api.hypixel.net/v2/resources/skyblock/skills
+const SKILL_CAPS = {
+  foraging: 57, fishing: 50, alchemy: 50, carpentry: 50, runecrafting: 25, social: 25,
+};
+
+/** Total XP for each level of a skill, up to its highest level. */
+export function skillXpTable(skill) {
+  const table = { runecrafting: RUNECRAFTING_XP_TABLE, social: SOCIAL_XP_TABLE }[skill] ?? SKILL_XP_TABLE;
+  return table.slice(0, (SKILL_CAPS[skill] ?? 60) + 1);
+}
 
 export function xpToLevel(xp, table = SKILL_XP_TABLE) {
   let level = 0;

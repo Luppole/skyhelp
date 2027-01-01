@@ -22,7 +22,7 @@ import { useUserData } from '../hooks/useUserData';
 
 const SKILL_ICONS = {
   farming: '🌾', mining: '⛏️', combat: '⚔️', foraging: '🌲', fishing: '🎣',
-  enchanting: '✨', alchemy: '⚗️', carpentry: '🪚', runecrafting: '🔮', social: '🤝',
+  enchanting: '✨', alchemy: '⚗️', taming: '🐾', carpentry: '🪚', runecrafting: '🔮', social: '🤝',
 };
 const SLAYER_ICONS = {
   zombie: '🧟', spider: '🕷️', wolf: '🐺', enderman: '👾', blaze: '🔥', vampire: '🧛',

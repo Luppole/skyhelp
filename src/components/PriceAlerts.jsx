@@ -5,7 +5,7 @@ import { useAlerts } from '../hooks/useAlerts';
 import PageHeader from './ui/PageHeader';
 import { fetchBazaarFlips, formatCoins } from '../utils/api';
 import { useSupabaseUser } from '../hooks/useSupabaseUser';
-import { useAuthModal } from './AuthProvider';
+import { useAuthModal } from '../hooks/useAuthModal';
 import {
   subscribeToPush, sendSubscriptionToServer,
   unsubscribeFromPush, getCurrentSubscription,

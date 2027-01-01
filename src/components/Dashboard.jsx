@@ -1,15 +1,16 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback } from 'react';
 import { TrendingUp, Gavel, Package, Zap } from 'lucide-react';
 import { useFetch } from '../hooks/useFetch';
+import { useNow } from '../hooks/useNow';
 import { SkeletonLine } from './ui/Skeleton';
 import { fetchBazaarSummary, fetchBazaarFlips, fetchAuctionStatus, formatCoins, formatNumber } from '../utils/api';
 
 const REFRESH_MS = 60_000;
 
 export default function Dashboard() {
-  const [countdown, setCountdown] = useState(REFRESH_MS / 1000);
+  const now = useNow();
 
-  const { data: summary, loading: sumLoading } = useFetch(
+  const { data: summary, loading: sumLoading, lastFetchedAt } = useFetch(
     fetchBazaarSummary, [], { refreshInterval: REFRESH_MS }
   );
   const { data: ahStatus } = useFetch(
@@ -20,12 +21,8 @@ export default function Dashboard() {
     [], { refreshInterval: REFRESH_MS }
   );
 
-  // Refresh countdown
-  useEffect(() => {
-    setCountdown(REFRESH_MS / 1000);
-    const id = setInterval(() => setCountdown(c => c <= 1 ? REFRESH_MS / 1000 : c - 1), 1000);
-    return () => clearInterval(id);
-  }, [summary]);
+  const age       = lastFetchedAt ? Math.max(0, now - lastFetchedAt) : 0;
+  const countdown = Math.max(0, Math.ceil((REFRESH_MS - age) / 1000));
 
   const topFlip = summary?.top_flip;
   const top5    = flipsData?.flips ?? [];

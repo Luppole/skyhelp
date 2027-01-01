@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Sword, TrendingUp, Target, Gavel,
@@ -9,7 +9,7 @@ import {
   LayoutDashboard, Shield, Activity,
   ChevronRight, Star, Trophy, Flame,
 } from 'lucide-react';
-import { useAuthModal } from './AuthProvider';
+import { useAuthModal } from '../hooks/useAuthModal';
 
 /* ─── Ticker data ─────────────────────────────────────────────────────────── */
 const TICKER = [
@@ -528,7 +528,7 @@ function StatsRow() {
         { val: `${coins}M+`,   label: 'Coins/hr potential',    color: '#34d399' },
         { val: `${items}K+`,   label: 'AH listings indexed',   color: '#60a5fa' },
         { val: 'Free',         label: 'No hidden paywall',     color: '#c084fc' },
-      ].map((s, i) => (
+      ].map(s => (
         <div key={s.label} style={{
           padding: '24px 28px', background: 'rgba(13,21,37,0.85)', textAlign: 'center',
           backdropFilter: 'blur(12px)',
