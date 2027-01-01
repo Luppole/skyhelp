@@ -213,28 +213,27 @@ async def cmd_flip(interaction: discord.Interaction, limit: int = 10):
 async def cmd_bazaar(interaction: discord.Interaction, item: str):
     await interaction.response.defer()
     try:
-        # Fetch a broad list so we can do name matching
-        data = await api("/bazaar/flips", min_volume=0, min_margin=0, limit=500)
-        flips = data.get("flips", [])
+        data = await api("/bazaar/prices")
+        items = data.get("items", [])
 
         query_id   = item.strip().upper().replace(" ", "_")
         query_name = item.strip().lower()
 
         # Priority 1: exact item_id match
-        match = next((f for f in flips if f["item_id"].upper() == query_id), None)
+        match = next((f for f in items if f["item_id"].upper() == query_id), None)
         # Priority 2: item_id starts-with
         if not match:
-            match = next((f for f in flips if f["item_id"].upper().startswith(query_id)), None)
+            match = next((f for f in items if f["item_id"].upper().startswith(query_id)), None)
         # Priority 3: item_id contains query (after replacing spaces)
         if not match:
             match = next(
-                (f for f in flips if query_name.replace(" ", "_") in f["item_id"].lower()),
+                (f for f in items if query_name.replace(" ", "_") in f["item_id"].lower()),
                 None,
             )
         # Priority 4: human-readable name contains query
         if not match:
             match = next(
-                (f for f in flips if query_name in f["item_id"].replace("_", " ").lower()),
+                (f for f in items if query_name in f["item_id"].replace("_", " ").lower()),
                 None,
             )
 
@@ -249,11 +248,8 @@ async def cmd_bazaar(interaction: discord.Interaction, item: str):
             title=f"💰  {item_label(match['item_id'], 40)}",
             color=GREEN,
         )
-        embed.add_field(name="Instant Buy",  value=f"`{coins(match['sell_price'])}`",          inline=True)
-        embed.add_field(name="Instant Sell", value=f"`{coins(match['buy_price'])}`",           inline=True)
-        embed.add_field(name="Margin",       value=f"`{match['margin_pct']:.1f}%`",             inline=True)
-        embed.add_field(name="Profit/item",  value=f"`{coins(match['profit_per_item'])}`",     inline=True)
-        embed.add_field(name="Profit/1M",    value=f"`{coins(match.get('profit_per_million_invested', 0))}`", inline=True)
+        embed.add_field(name="Instant Buy",  value=f"`{coins(match['buy_price'])}`",           inline=True)
+        embed.add_field(name="Instant Sell", value=f"`{coins(match['sell_price'])}`",           inline=True)
         embed.add_field(name="Weekly Vol",   value=f"`{vol:,.0f}`",                            inline=True)
         embed.set_footer(text=f"ID: {match['item_id']} · SkyHelper")
     except Exception as exc:
