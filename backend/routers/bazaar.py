@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Query, HTTPException, Request
 from ..utils.hypixel import get_bazaar
-from ..utils.calculators import analyze_bazaar
+from ..utils.calculators import analyze_bazaar, list_prices
 from ..utils.price_history import price_history
 from ..limiter import limiter
 import statistics
@@ -39,6 +39,17 @@ async def bazaar_flips(
         return {"count": len(flips), "flips": flips[:limit]}
     except Exception as e:
         raise HTTPException(status_code=502, detail=str(e))
+
+
+@router.get("/prices")
+@limiter.limit("60/minute")
+async def bazaar_prices(request: Request):
+    """Return the price of every bazaar product (cached 90 s)."""
+    try:
+        items = list_prices(await get_bazaar())
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=str(e))
+    return {"count": len(items), "items": items}
 
 
 @router.get("/history/{item_id}")

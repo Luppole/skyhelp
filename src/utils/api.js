@@ -56,44 +56,11 @@ async function request(path, options = {}) {
   return res.json();
 }
 
-async function requestAbsolute(url, options = {}) {
-  const { timeout = DEFAULT_TIMEOUT_MS, signal, headers, ...rest } = options;
-  let controller;
-  let timeoutId;
-
-  if (!signal && timeout > 0) {
-    controller = new AbortController();
-    timeoutId = setTimeout(() => controller.abort(), timeout);
-  }
-
-  const res = await fetch(url, {
-    ...rest,
-    headers: {
-      Accept: 'application/json',
-      ...(headers || {}),
-    },
-    signal: signal ?? controller?.signal,
-  }).finally(() => {
-    if (timeoutId) clearTimeout(timeoutId);
-  });
-
-  if (!res.ok) {
-    let detail = res.statusText;
-    try {
-      const err = await res.json();
-      detail = err.detail || err.message || detail;
-    } catch {
-      // ignore JSON parse errors
-    }
-    throw new ApiError(res.status, detail);
-  }
-
-  return res.json();
-}
-
 // Bazaar
 export const fetchBazaarFlips   = (minVolume = 1000, minMargin = 2, limit = 200, options = {}) =>
   request(`/bazaar/flips?min_volume=${clampInt(minVolume, 0, 1_000_000)}&min_margin=${clampInt(minMargin, 0, 100)}&limit=${clampInt(limit, 1, 1000)}`, options);
+/** Prices of every bazaar product, not only the good flips. */
+export const fetchBazaarPrices  = (options = {}) => request('/bazaar/prices', options);
 export const fetchBazaarSummary = (options = {}) => request('/bazaar/summary', options);
 export const fetchBazaarHistory = (itemId, options = {}) =>
   request(`/bazaar/history/${encodeURIComponent(assertString(itemId, 'itemId'))}`, options);
