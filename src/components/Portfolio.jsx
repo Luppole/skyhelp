@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import PageHeader from './ui/PageHeader';
 import { useFetch } from '../hooks/useFetch';
-import { fetchBazaarFlips, fetchPriceBulk, formatCoins } from '../utils/api';
+import { fetchBazaarPrices, fetchPriceBulk, formatCoins } from '../utils/api';
 import { supabase, supabaseEnabled } from '../utils/supabase';
 import { fetchUserData, saveUserData } from '../utils/supabaseStore';
 import { useSupabaseUser } from '../hooks/useSupabaseUser';
@@ -58,8 +58,7 @@ export default function Portfolio() {
   const { openAuth } = useAuthModal();
   const [linkedIgn] = useUserData('player_ign', '');
 
-  const fetcher = useCallback((options = {}) => fetchBazaarFlips(0, 0, 500, options), []);
-  const { data, loading } = useFetch(fetcher, [], { refreshInterval: 60_000 });
+  const { data, loading } = useFetch(fetchBazaarPrices, [], { refreshInterval: 60_000 });
 
   const manualFetcher = useCallback(
     (options = {}) => {
@@ -111,7 +110,7 @@ export default function Portfolio() {
 
   const priceMap = useMemo(() => {
     const map = {};
-    for (const f of data?.flips ?? []) map[f.item_id] = f.buy_price;
+    for (const f of data?.items ?? []) map[f.item_id] = f.buy_price;
     return map;
   }, [data]);
 
