@@ -23,10 +23,10 @@ _ENCHANT_IDS: list[str] = [
     *[f"ENCHANTMENT_TURBO_PUMPKIN_{i}"   for i in range(1, 6)],
     *[f"ENCHANTMENT_TURBO_MELON_{i}"     for i in range(1, 6)],
     *[f"ENCHANTMENT_TURBO_MUSHROOMS_{i}" for i in range(1, 6)],
-    *[f"ENCHANTMENT_TURBO_COCOA_{i}"     for i in range(1, 6)],
+    *[f"ENCHANTMENT_TURBO_COCO_{i}"     for i in range(1, 6)],
     *[f"ENCHANTMENT_TURBO_CANE_{i}"      for i in range(1, 6)],
     *[f"ENCHANTMENT_TURBO_WARTS_{i}"     for i in range(1, 6)],
-    *[f"ENCHANTMENT_TURBO_CACTI_{i}"     for i in range(1, 6)],
+    *[f"ENCHANTMENT_TURBO_CACTUS_{i}"     for i in range(1, 6)],
     # Fortune (global)
     *[f"ENCHANTMENT_DEDICATION_{i}"  for i in range(1, 5)],
     *[f"ENCHANTMENT_HARVESTING_{i}"  for i in range(1, 7)],
@@ -34,7 +34,7 @@ _ENCHANT_IDS: list[str] = [
     # BPS
     *[f"ENCHANTMENT_SUGAR_RUSH_{i}"  for i in range(1, 4)],
     # Pest Chance
-    *[f"ENCHANTMENT_CULTIVATING_{i}" for i in range(1, 11)],
+    *[f"ENCHANTMENT_CULTIVATING_{i}" for i in range(1, 10)],
 ]
 
 

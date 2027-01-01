@@ -17,10 +17,10 @@ const CROPS = [
   { name: 'Pumpkin',     key: 'turbo_pumpkin',   bz: 'TURBO_PUMPKIN'   },
   { name: 'Melon',       key: 'turbo_melon',     bz: 'TURBO_MELON'     },
   { name: 'Mushroom',    key: 'turbo_mushrooms', bz: 'TURBO_MUSHROOMS' },
-  { name: 'Cocoa Beans', key: 'turbo_cocoa',     bz: 'TURBO_COCOA'     },
+  { name: 'Cocoa Beans', key: 'turbo_cocoa',     bz: 'TURBO_COCO'      },
   { name: 'Sugar Cane',  key: 'turbo_cane',      bz: 'TURBO_CANE'      },
   { name: 'Nether Wart', key: 'turbo_warts',     bz: 'TURBO_WARTS'     },
-  { name: 'Cactus',      key: 'turbo_cacti',     bz: 'TURBO_CACTI'     },
+  { name: 'Cactus',      key: 'turbo_cacti',     bz: 'TURBO_CACTUS'    },
 ];
 
 const GLOBAL_ENCHANTS = [
