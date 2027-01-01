@@ -1,2 +1,2 @@
-from backend.main import app
+from backend.main import app  # noqa: F401 - the server looks for it here
 
