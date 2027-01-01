@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { Activity, Server, Database, Clock } from 'lucide-react';
 import PageHeader from './ui/PageHeader';
 import { useFetch } from '../hooks/useFetch';
+import { useNow } from '../hooks/useNow';
 import { fetchHealth, fetchStatus, formatNumber } from '../utils/api';
 
 function formatUptime(seconds) {
@@ -12,6 +13,7 @@ function formatUptime(seconds) {
 }
 
 export default function SystemStatus() {
+  const now = useNow();
   const healthFetcher = useCallback((options = {}) => fetchHealth(options), []);
   const statusFetcher = useCallback((options = {}) => fetchStatus(options), []);
 
@@ -64,7 +66,7 @@ export default function SystemStatus() {
           <StatusCard
             icon={Clock}
             label="Index Age"
-            value={status?.ah_index?.last_update ? `${Math.round((Date.now() / 1000) - status.ah_index.last_update)}s` : 'N/A'}
+            value={status?.ah_index?.last_update ? `${Math.max(0, Math.round(now / 1000 - status.ah_index.last_update))}s` : 'N/A'}
             sub="time since last refresh"
             accent="purple"
           />
