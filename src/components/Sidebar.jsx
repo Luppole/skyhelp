@@ -3,7 +3,7 @@ import { NavLink, Link } from 'react-router-dom';
 import { Sword, Star } from 'lucide-react';
 import { NAV_SECTIONS } from './navConfig';
 import { useSupabaseUser } from '../hooks/useSupabaseUser';
-import { useAuthModal } from './AuthProvider';
+import { useAuthModal } from '../hooks/useAuthModal';
 
 export default function Sidebar() {
   const [filter, setFilter] = useState('');

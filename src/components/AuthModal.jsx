@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import {
   LogIn, Mail, X, LogOut, KeyRound, User, AtSign, Lock,
   ArrowLeft, CheckCircle, Eye, EyeOff, ShieldCheck, Zap, BarChart2,
@@ -40,7 +40,7 @@ function PasswordInput({ value, onChange, onEnter, disabled, placeholder = 'â€¢â
   );
 }
 
-export default function AuthModal({ open, initialMode = 'signin', onClose }) {
+export default function AuthModal({ initialMode = 'signin', onClose }) {
   const { user, loading } = useSupabaseUser();
   const [email,    setEmail]    = useState('');
   const [password, setPassword] = useState('');
@@ -48,11 +48,6 @@ export default function AuthModal({ open, initialMode = 'signin', onClose }) {
   const [feedback, setFeedback] = useState(null);
   const [busy,     setBusy]     = useState(false);
   const [mode,     setMode]     = useState(initialMode);
-
-  // Sync mode when prop changes (e.g. PASSWORD_RECOVERY opens modal at 'new-password')
-  useEffect(() => { if (open) setMode(initialMode); }, [open, initialMode]);
-
-  if (!open) return null;
 
   function switchMode(m) { setFeedback(null); setPassword(''); setConfirm(''); setMode(m); }
   function ok(msg)  { setFeedback({ type: 'success', msg }); }

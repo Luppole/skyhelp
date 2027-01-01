@@ -1,8 +1,7 @@
-import { createContext, useContext, useMemo, useState, useEffect } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import AuthModal from './AuthModal';
+import { AuthContext } from '../hooks/useAuthModal';
 import { supabase, supabaseEnabled } from '../utils/supabase';
-
-const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [open,        setOpen]        = useState(false);
@@ -24,24 +23,21 @@ export function AuthProvider({ children }) {
   }, []);
 
   const value = useMemo(() => ({
-    openAuth:  (mode = 'signin') => { setInitialMode(mode); setOpen(true); },
+    // Buttons pass their click event here, so accept only a mode name.
+    openAuth:  (mode) => { setInitialMode(typeof mode === 'string' ? mode : 'signin'); setOpen(true); },
     closeAuth: () => setOpen(false),
   }), []);
 
   return (
     <AuthContext.Provider value={value}>
       {children}
-      <AuthModal
-        open={open}
-        initialMode={initialMode}
-        onClose={() => setOpen(false)}
-      />
+      {open && (
+        <AuthModal
+          key={initialMode}
+          initialMode={initialMode}
+          onClose={() => setOpen(false)}
+        />
+      )}
     </AuthContext.Provider>
   );
-}
-
-export function useAuthModal() {
-  const ctx = useContext(AuthContext);
-  if (!ctx) return { openAuth: () => {}, closeAuth: () => {} };
-  return ctx;
 }

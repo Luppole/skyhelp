@@ -8,7 +8,7 @@ import { fetchBazaarPrices, fetchPriceBulk, formatCoins } from '../utils/api';
 import { supabase, supabaseEnabled } from '../utils/supabase';
 import { fetchUserData, saveUserData } from '../utils/supabaseStore';
 import { useSupabaseUser } from '../hooks/useSupabaseUser';
-import { useAuthModal } from './AuthProvider';
+import { useAuthModal } from '../hooks/useAuthModal';
 import { useUserData } from '../hooks/useUserData';
 
 const STORAGE_KEY      = 'sb-portfolio';
@@ -146,6 +146,7 @@ export default function Portfolio() {
       date:  new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
       value: Math.round(totalValue),
     };
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- records a price that just arrived
     setHistory(prev => {
       // Keep last 90 snapshots
       const next = [...prev.slice(-89), snapshot];
@@ -153,7 +154,7 @@ export default function Portfolio() {
       if (user) saveUserData(user.id, 'portfolio_history', next).catch(() => {});
       return next;
     });
-  }, [totalValue]);  // intentionally run only when totalValue changes meaningfully
+  }, [totalValue, history, user]);
 
   // Chart data — deduplicate by date label, keep last entry per day
   const chartData = useMemo(() => {
