@@ -30,6 +30,7 @@ const Account          = lazy(() => import('./components/Account'));
 const GettingStarted   = lazy(() => import('./components/GettingStarted'));
 const FarmingUpgrades  = lazy(() => import('./components/FarmingUpgrades'));
 const RNGCalculator    = lazy(() => import('./components/RNGCalculator'));
+const ShoppingList     = lazy(() => import('./components/ShoppingList'));
 const MoneyMethods     = lazy(() => import('./components/MoneyMethods'));
 
 const PAGE_TITLES = {
@@ -57,6 +58,7 @@ const PAGE_TITLES = {
   '/farming':         'Farming Optimizer',
   '/rng':             'RNG Drop Calculator',
   '/money':           'Money Methods',
+  '/shopping':        'Shopping List',
 };
 
 function TitleSync() {
@@ -115,6 +117,7 @@ function AppShell() {
             <Route path="/farming"     element={<FarmingUpgrades />} />
             <Route path="/rng"         element={<RNGCalculator />} />
             <Route path="/money"       element={<MoneyMethods />} />
+            <Route path="/shopping"    element={<ShoppingList />} />
             <Route path="*"            element={<NotFound />} />
           </Routes>
           </Suspense>

@@ -2,7 +2,7 @@ import {
   LayoutDashboard, TrendingUp, Gavel, User, Calculator,
   Sword, Target, Bell, BookOpen, Cpu, Hammer,
   Vote, Skull, Swords, GitBranch, Wallet, Layers, Activity,
-  Compass, UserCircle, Sparkles, Sprout, Dice6, DollarSign,
+  Compass, UserCircle, Sparkles, ShoppingCart, Sprout, Dice6, DollarSign,
 } from 'lucide-react';
 
 export const NAV_SECTIONS = [
@@ -20,6 +20,7 @@ export const NAV_SECTIONS = [
       { to: '/bazaar',   label: 'Bazaar',        Icon: TrendingUp },
       { to: '/sniper',   label: 'AH Sniper',     Icon: Target, badge: 'HOT' },
       { to: '/auctions', label: 'Auction House', Icon: Gavel },
+      { to: '/shopping', label: 'Shopping List', Icon: ShoppingCart, badge: 'NEW' },
     ],
   },
   {

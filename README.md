@@ -20,6 +20,7 @@ Live market tools and player stats for Hypixel SkyBlock: **[skyhelp.vercel.app](
 - A portfolio of your items with profit and loss
 
 **Plan ahead**
+- A shopping list that finds out what to buy and what to craft, adds up the raw materials and can be shared as a link
 - Price alerts for any Bazaar item, in the browser or as push notifications
 - Skill, farming, reforge and drop chance calculators
 - The current mayor and the election
@@ -29,6 +30,8 @@ Everything works without an account. Signing in syncs your data between devices.
 | Auctions below market price | Cost of a craft, step by step |
 | --- | --- |
 | ![Auction sniper](docs/screenshots/sniper.png) | ![Craft flips](docs/screenshots/craft-chain.png) |
+
+![A shopping list with what to buy, what to craft and how much that saves](docs/screenshots/shopping.png)
 
 ## Built with
 
