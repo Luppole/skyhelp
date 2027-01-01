@@ -8,6 +8,8 @@
  *   3. Add VAPID_PRIVATE_KEY=<private key> and VAPID_EMAIL=mailto:you@example.com to backend .env
  */
 
+import { supabase } from './supabase';
+
 const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY ?? '';
 
 function urlBase64ToUint8Array(base64String) {
@@ -57,30 +59,38 @@ export async function subscribeToPush() {
   }
 }
 
-/** Send the subscription to our backend so it can deliver notifications. */
-export async function sendSubscriptionToServer(subscription, userId) {
-  if (!subscription || !userId) return;
+/** Header that proves to our backend who is signed in. Empty when nobody is. */
+export async function authHeader() {
+  const { data } = (await supabase?.auth.getSession()) ?? {};
+  const token = data?.session?.access_token;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+/** Send the subscription to our backend so it can deliver notifications. Returns whether it was saved. */
+export async function sendSubscriptionToServer(subscription) {
   try {
-    await fetch('/api/push/subscribe', {
+    const res = await fetch('/api/push/subscribe', {
       method:  'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ subscription: subscription.toJSON(), user_id: userId }),
+      headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
+      body:    JSON.stringify({ subscription: subscription.toJSON() }),
     });
+    return res.ok;
   } catch (err) {
     console.warn('[push] failed to send subscription to server:', err);
+    return false;
   }
 }
 
 /** Remove push subscription from browser and server. */
-export async function unsubscribeFromPush(userId) {
+export async function unsubscribeFromPush() {
   const sub = await getCurrentSubscription();
   if (!sub) return;
   await sub.unsubscribe();
   try {
     await fetch('/api/push/unsubscribe', {
       method:  'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ endpoint: sub.endpoint, user_id: userId }),
+      headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
+      body:    JSON.stringify({ endpoint: sub.endpoint }),
     });
   } catch (err) {
     console.warn('[push] failed to remove subscription from server:', err);

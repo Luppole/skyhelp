@@ -9,7 +9,6 @@ Requires pywebpush (already in requirements.txt).
 """
 
 import base64
-import os
 
 
 def main():

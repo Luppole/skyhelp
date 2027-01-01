@@ -13,9 +13,13 @@ import asyncio
 import json
 import logging
 import os
-import time
-from fastapi import APIRouter, HTTPException, Request
+from datetime import datetime, timezone
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+
+from ..utils.supabase_auth import current_user_id
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/push", tags=["push"])
@@ -39,25 +43,22 @@ def _vapid_configured() -> bool:
 # ── Schemas ───────────────────────────────────────────────────────────────────
 
 class SubscribeRequest(BaseModel):
-    user_id: str
     subscription: dict   # PushSubscription JSON (endpoint + keys)
 
 class UnsubscribeRequest(BaseModel):
-    user_id: str
     endpoint: str
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
 
 @router.post("/subscribe")
-async def push_subscribe(req: SubscribeRequest):
-    """Store a push subscription in Supabase."""
-    import httpx
+async def push_subscribe(req: SubscribeRequest, user_id: str = Depends(current_user_id)):
+    """Store a push subscription of the signed-in user."""
     base = _supabase_url()
     if not base:
         raise HTTPException(503, "Supabase not configured")
 
     endpoint = req.subscription.get("endpoint", "")
-    if not endpoint:
+    if not str(endpoint).startswith("https://"):
         raise HTTPException(400, "Missing subscription endpoint")
 
     async with httpx.AsyncClient(timeout=10) as client:
@@ -65,21 +66,21 @@ async def push_subscribe(req: SubscribeRequest):
             f"{base}/rest/v1/push_subscriptions",
             headers={**_supabase_headers(), "Prefer": "resolution=merge-duplicates"},
             json={
-                "user_id":      req.user_id,
+                "user_id":      user_id,
                 "endpoint":     endpoint,
                 "subscription": req.subscription,
-                "updated_at":   "now()",
+                "updated_at":   datetime.now(timezone.utc).isoformat(),
             },
         )
     if r.status_code not in (200, 201):
         log.warning("push subscribe error %s: %s", r.status_code, r.text[:200])
+        raise HTTPException(502, "Could not save the subscription")
     return {"ok": True}
 
 
 @router.post("/unsubscribe")
-async def push_unsubscribe(req: UnsubscribeRequest):
-    """Remove a push subscription from Supabase."""
-    import httpx
+async def push_unsubscribe(req: UnsubscribeRequest, user_id: str = Depends(current_user_id)):
+    """Remove a push subscription of the signed-in user."""
     base = _supabase_url()
     if not base:
         return {"ok": True}
@@ -88,7 +89,7 @@ async def push_unsubscribe(req: UnsubscribeRequest):
         await client.delete(
             f"{base}/rest/v1/push_subscriptions",
             headers=_supabase_headers(),
-            params={"user_id": f"eq.{req.user_id}", "endpoint": f"eq.{req.endpoint}"},
+            params={"user_id": f"eq.{user_id}", "endpoint": f"eq.{req.endpoint}"},
         )
     return {"ok": True}
 
@@ -102,28 +103,11 @@ async def vapid_public_key():
 
 # ── Background alert checker ──────────────────────────────────────────────────
 
-async def _send_push(subscription: dict, payload: dict) -> bool:
-    """Send a Web Push notification using pywebpush. Returns True on success."""
-    try:
-        from pywebpush import webpush, WebPushException
-        webpush(
-            subscription_info=subscription,
-            data=json.dumps(payload),
-            vapid_private_key=os.environ.get("VAPID_PRIVATE_KEY", ""),
-            vapid_claims={"sub": os.environ.get("VAPID_EMAIL", "mailto:admin@skyhelper.gg")},
-        )
-        return True
-    except Exception as exc:
-        log.debug("push send failed: %s", exc)
-        return False
-
-
 async def run_alert_checker():
     """
     Background loop: every 60 s, fetch bazaar prices, then for every push
     subscription check whether the user's saved alerts have triggered.
     """
-    import httpx
 
     while True:
         try:
@@ -134,7 +118,6 @@ async def run_alert_checker():
 
 
 async def _check_all_alerts():
-    import httpx
     from ..utils.hypixel import get_bazaar
 
     if not _vapid_configured():
@@ -149,8 +132,9 @@ async def _check_all_alerts():
     for item_id, product in bz_raw.get("products", {}).items():
         qs = product.get("quick_status", {})
         price_map[item_id] = {
-            "buy":  float(qs.get("buyPrice", 0)),
-            "sell": float(qs.get("sellPrice", 0)),
+            # Hypixel's sellPrice is the highest buy order, and buyPrice is the lowest sell offer.
+            "buy":  float(qs.get("sellPrice", 0)),
+            "sell": float(qs.get("buyPrice", 0)),
         }
 
     # 2. Fetch all push subscriptions
@@ -164,63 +148,80 @@ async def _check_all_alerts():
             return
         subscriptions = r.json()
 
-    # 3. For each subscriber, fetch their alerts and check
+    # 3. Check each user's alerts once, and notify all of their devices
+    devices: dict[str, list[dict]] = {}
+    for row in subscriptions:
+        devices.setdefault(row["user_id"], []).append(row["subscription"])
     async with httpx.AsyncClient(timeout=15) as client:
-        for sub_row in subscriptions:
-            user_id      = sub_row["user_id"]
-            subscription = sub_row["subscription"]
-            await _check_user_alerts(client, base, user_id, subscription, price_map)
+        for user_id, user_devices in devices.items():
+            await _check_user_alerts(client, base, user_id, user_devices, price_map)
 
 
-async def _check_user_alerts(client, base: str, user_id: str, subscription: dict, price_map: dict):
-    # Fetch alerts from user_data table
+def check_alerts(alerts: list[dict], price_map: dict) -> tuple[list[dict], list[dict], bool]:
+    """
+    Compare alerts with current prices.
+
+    Returns the updated alerts, the payloads to send, and whether anything changed.
+    An alert fires once, and again only after the price has gone back.
+    """
+    updated, payloads, changed = [], [], False
+    for alert in alerts:
+        item_id   = alert.get("itemId", "")
+        direction = alert.get("direction", "below")
+        target    = float(alert.get("targetPrice") or 0)
+        kind      = "sell" if alert.get("priceType") == "sell" else "buy"
+        current   = price_map.get(item_id, {}).get(kind, 0)
+        if current <= 0:  # nobody offers it now
+            updated.append(alert)
+            continue
+
+        triggered = current <= target if direction == "below" else current >= target
+        if triggered != bool(alert.get("triggered")):
+            changed = True
+            alert = {**alert, "triggered": triggered}
+            if triggered:
+                payloads.append({
+                    "title": f"🔔 {alert.get('itemName', item_id)} alert triggered!",
+                    "body":  (
+                        f"Price {'dropped below' if direction == 'below' else 'rose above'} "
+                        f"{target:,.0f} coins (now {current:,.0f})"
+                    ),
+                    "url":   "/alerts",
+                    "tag":   f"alert-{item_id}",
+                })
+        updated.append(alert)
+    return updated, payloads, changed
+
+
+async def _check_user_alerts(client, base: str, user_id: str, devices: list[dict], price_map: dict):
+    query = {"user_id": f"eq.{user_id}", "key": "eq.price_alerts"}
     r = await client.get(
         f"{base}/rest/v1/user_data",
         headers=_supabase_headers(),
-        params={"user_id": f"eq.{user_id}", "key": "eq.price_alerts", "select": "data"},
+        params={**query, "select": "data"},
     )
-    if r.status_code != 200:
+    if r.status_code != 200 or not r.json():
         return
-    rows = r.json()
-    if not rows:
-        return
-    alerts = rows[0].get("data", [])
+    alerts = r.json()[0].get("data", [])
     if not isinstance(alerts, list):
         return
 
-    for alert in alerts:
-        if alert.get("triggered"):
-            continue
-        item_id     = alert.get("itemId", "")
-        direction   = alert.get("direction", "below")
-        target      = float(alert.get("targetPrice", 0))
-        price_type  = alert.get("priceType", "buy")
-        item_name   = alert.get("itemName", item_id)
-
-        prices = price_map.get(item_id)
-        if not prices:
-            continue
-        current = prices[price_type]
-        triggered = (
-            (direction == "below" and current <= target) or
-            (direction == "above" and current >= target)
-        )
-        if not triggered:
-            continue
-
-        # Fire push notification
-        payload = {
-            "title": f"🔔 {item_name} alert triggered!",
-            "body":  (
-                f"Price {'dropped below' if direction == 'below' else 'rose above'} "
-                f"{target:,.0f} coins — now {current:,.0f}"
-            ),
-            "url":   "/alerts",
-            "tag":   f"alert-{item_id}",
-        }
-        await asyncio.get_event_loop().run_in_executor(
-            None, lambda s=subscription, p=payload: _send_push_sync(s, p)
-        )
+    updated, payloads, changed = check_alerts(alerts, price_map)
+    if not changed:
+        return
+    # Save first. If this fails, sending would repeat the notification every minute.
+    r = await client.patch(
+        f"{base}/rest/v1/user_data",
+        headers=_supabase_headers(),
+        params=query,
+        json={"data": updated},
+    )
+    if not r.is_success:
+        log.warning("could not save alerts: %s", r.status_code)
+        return
+    for payload in payloads:
+        for subscription in devices:
+            await asyncio.to_thread(_send_push_sync, subscription, payload)
 
 
 def _send_push_sync(subscription: dict, payload: dict) -> bool:

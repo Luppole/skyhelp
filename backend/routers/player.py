@@ -3,7 +3,6 @@ import struct
 import asyncio
 import gzip
 import base64
-import io
 from fastapi import APIRouter, HTTPException, Request, Header
 from typing import Optional
 
@@ -499,7 +498,6 @@ PET_BASE_VALUES: dict[str, dict[str, float]] = {
     "GHOUL":            {"UNCOMMON": 60_000, "RARE": 250_000,     "EPIC": 800_000,    "LEGENDARY": 2_500_000},
     "WITHER SKELETON":  {"UNCOMMON": 200_000,"RARE": 700_000,     "EPIC": 2_500_000,  "LEGENDARY": 9_000_000},
     "MAGMA CUBE":       {"COMMON": 40_000,  "UNCOMMON": 150_000,  "RARE": 500_000,    "EPIC": 2_000_000,   "LEGENDARY": 7_000_000},
-    "SILVERFISH":       {"COMMON": 30_000,  "UNCOMMON": 100_000,  "RARE": 350_000,    "EPIC": 1_200_000,   "LEGENDARY": 4_500_000},
     "ENDERMITE":        {"UNCOMMON": 100_000,"RARE": 350_000,     "EPIC": 1_200_000,  "LEGENDARY": 4_000_000},
     "GUARDIAN":         {"UNCOMMON": 150_000,"RARE": 500_000,     "EPIC": 2_000_000,  "LEGENDARY": 7_000_000},
     # ── Fishing pets ──────────────────────────────────────────────────────

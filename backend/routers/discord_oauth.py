@@ -2,8 +2,10 @@
 Discord OAuth 2.0 integration.
 
 Flow:
-  1.  GET /auth/discord/initiate?state=<base64(supabase_uid)>
+  1.  GET /auth/discord/initiate, with the Supabase access token in the Authorization header
         → returns the Discord OAuth URL for the frontend to redirect to.
+          Its state names the signed-in user and carries a signature, so that nobody can
+          link a Discord account to someone else.
   2.  Discord redirects the user to:
         GET /auth/discord/callback?code=…&state=…
         → exchanges code for Discord user info, upserts into
@@ -21,21 +23,47 @@ Optional:
   SUPABASE_URL           — fallback from VITE_SUPABASE_URL
   SUPABASE_SERVICE_ROLE_KEY
 """
+import base64
+import hashlib
+import hmac
 import os
+import time
+from urllib.parse import urlencode
+
 import httpx
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.requests import Request
+
+from ..utils.supabase_auth import current_user_id, supabase_config
 
 router = APIRouter(prefix="/auth/discord", tags=["discord"])
 
 DISCORD_CLIENT_ID     = os.environ.get("DISCORD_CLIENT_ID", "")
 DISCORD_CLIENT_SECRET = os.environ.get("DISCORD_CLIENT_SECRET", "")
 FRONTEND_URL          = os.environ.get("FRONTEND_URL", "http://localhost:5173").rstrip("/")
-SUPABASE_URL          = (
-    os.environ.get("SUPABASE_URL") or os.environ.get("VITE_SUPABASE_URL", "")
-).rstrip("/")
-SUPABASE_SERVICE_KEY  = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
+STATE_LIFETIME        = 600  # seconds
+
+
+def _signature(payload: str) -> str:
+    _, key = supabase_config()
+    return hmac.new(key.encode(), f"discord-state:{payload}".encode(), hashlib.sha256).hexdigest()
+
+
+def sign_state(user_id: str) -> str:
+    payload = f"{user_id}:{int(time.time()) + STATE_LIFETIME}"
+    return base64.urlsafe_b64encode(f"{payload}:{_signature(payload)}".encode()).decode()
+
+
+def read_state(state: str) -> str | None:
+    """Return the user id in a state that we signed, or None when it is forged or too old."""
+    try:
+        payload, signature = base64.urlsafe_b64decode(state).decode().rsplit(":", 1)
+        user_id, expires = payload.rsplit(":", 1)
+        valid = hmac.compare_digest(signature, _signature(payload)) and int(expires) > time.time()
+    except (ValueError, TypeError):
+        return None
+    return user_id if valid else None
 
 
 def _redirect_uri(request: Request) -> str:
@@ -50,23 +78,19 @@ def _redirect_uri(request: Request) -> str:
 # ── Initiate ─────────────────────────────────────────────────────────────────
 
 @router.get("/initiate")
-async def initiate(request: Request, state: str = ""):
-    """
-    Return the Discord OAuth URL.
-    The frontend base64-encodes the Supabase user_id into `state`.
-    """
+async def initiate(request: Request, user_id: str = Depends(current_user_id)):
+    """Return the Discord OAuth URL for the signed-in user."""
     if not DISCORD_CLIENT_ID:
         return JSONResponse({"error": "DISCORD_CLIENT_ID not configured"}, status_code=501)
 
     redirect_uri = _redirect_uri(request)
-    url = (
-        "https://discord.com/api/oauth2/authorize"
-        f"?client_id={DISCORD_CLIENT_ID}"
-        f"&redirect_uri={httpx.URL(redirect_uri)}"
-        f"&response_type=code"
-        f"&scope=identify"
-        f"&state={state}"
-    )
+    url = "https://discord.com/api/oauth2/authorize?" + urlencode({
+        "client_id":     DISCORD_CLIENT_ID,
+        "redirect_uri":  redirect_uri,
+        "response_type": "code",
+        "scope":         "identify",
+        "state":         sign_state(user_id),
+    })
     return JSONResponse({"url": url, "redirect_uri": redirect_uri})
 
 
@@ -81,16 +105,14 @@ async def callback(
 ):
     """Exchange Discord authorization code → user info → Supabase upsert."""
     if error or not code:
-        return RedirectResponse(
-            f"{FRONTEND_URL}/account?discord_error={error or 'missing_code'}"
-        )
+        # The error comes from the URL, so do not repeat it back.
+        reason = "access_denied" if error == "access_denied" else "missing_code"
+        return RedirectResponse(f"{FRONTEND_URL}/account?discord_error={reason}")
 
-    # Decode state → supabase user_id (frontend sent btoa(user.id))
-    import base64
-    try:
-        supabase_uid = base64.b64decode(state + "==").decode("utf-8").strip()
-    except Exception:
-        supabase_uid = state  # fallback: raw value
+    supabase_uid = read_state(state)
+    if not supabase_uid:
+        return RedirectResponse(f"{FRONTEND_URL}/account?discord_error=invalid_state")
+    supabase_url, service_key = supabase_config()
 
     redirect_uri = _redirect_uri(request)
 
@@ -127,21 +149,23 @@ async def callback(
         discord_user = user_res.json()
 
         # 3. Upsert into Supabase discord_connections (service-role bypass RLS)
-        if SUPABASE_URL and SUPABASE_SERVICE_KEY and supabase_uid:
-            await client.post(
-                f"{SUPABASE_URL}/rest/v1/discord_connections",
-                headers={
-                    "apikey":        SUPABASE_SERVICE_KEY,
-                    "Authorization": f"Bearer {SUPABASE_SERVICE_KEY}",
-                    "Content-Type":  "application/json",
-                    "Prefer":        "resolution=merge-duplicates,return=minimal",
-                },
-                json={
-                    "user_id":          supabase_uid,
-                    "discord_id":       discord_user.get("id", ""),
-                    "discord_username": discord_user.get("username", ""),
-                    "discord_avatar":   discord_user.get("avatar", ""),
-                },
-            )
+        saved = await client.post(
+            f"{supabase_url}/rest/v1/discord_connections",
+            params={"on_conflict": "user_id"},
+            headers={
+                "apikey":        service_key,
+                "Authorization": f"Bearer {service_key}",
+                "Content-Type":  "application/json",
+                "Prefer":        "resolution=merge-duplicates,return=minimal",
+            },
+            json={
+                "user_id":          supabase_uid,
+                "discord_id":       discord_user.get("id", ""),
+                "discord_username": discord_user.get("username", ""),
+                "discord_avatar":   discord_user.get("avatar", ""),
+            },
+        )
+        if not saved.is_success:
+            return RedirectResponse(f"{FRONTEND_URL}/account?discord_error=save_failed")
 
     return RedirectResponse(f"{FRONTEND_URL}/account?discord=connected")

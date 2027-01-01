@@ -1,9 +1,9 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Bell, Plus, Trash2, BellOff, BellRing, Check, Smartphone, Cloud } from 'lucide-react';
 import { useFetch } from '../hooks/useFetch';
 import { useAlerts } from '../hooks/useAlerts';
 import PageHeader from './ui/PageHeader';
-import { fetchBazaarFlips, formatCoins } from '../utils/api';
+import { fetchBazaarPrices, formatCoins } from '../utils/api';
 import { useSupabaseUser } from '../hooks/useSupabaseUser';
 import { useAuthModal } from '../hooks/useAuthModal';
 import {
@@ -11,23 +11,21 @@ import {
   unsubscribeFromPush, getCurrentSubscription,
 } from '../utils/pushNotifications';
 
+const permission = () => ('Notification' in window ? Notification.permission : 'default');
+
 export default function PriceAlerts() {
-  const { data } = useFetch(
-    useCallback((options = {}) => fetchBazaarFlips(1000, 2, 200, options), []),
-    [],
-    { refreshInterval: 30_000 }
-  );
+  const { data } = useFetch(fetchBazaarPrices, [], { refreshInterval: 60_000 });
   const { user } = useSupabaseUser();
   const { openAuth } = useAuthModal();
   const { alerts, recentlyTriggered, addAlert, removeAlert, requestPermission } = useAlerts(data, user?.id);
 
   const [showForm, setShowForm]       = useState(false);
   const [form, setForm]               = useState({ itemId: '', itemName: '', direction: 'below', targetPrice: '', priceType: 'buy' });
-  const [notifStatus, setNotifStatus] = useState(Notification?.permission ?? 'default');
+  const [notifStatus, setNotifStatus] = useState(permission);
   const [pushActive, setPushActive]   = useState(false);
   const [pushLoading, setPushLoading] = useState(false);
 
-  const flips = data?.flips ?? [];
+  const items = data?.items ?? [];
 
   // Check if already subscribed to push
   useEffect(() => {
@@ -36,7 +34,7 @@ export default function PriceAlerts() {
 
   async function handleRequestNotif() {
     await requestPermission();
-    setNotifStatus(Notification?.permission ?? 'default');
+    setNotifStatus(permission());
   }
 
   async function handleEnablePush() {
@@ -46,12 +44,7 @@ export default function PriceAlerts() {
       setNotifStatus(perm);
       if (perm !== 'granted') return;
       const sub = await subscribeToPush();
-      if (sub && user) {
-        await sendSubscriptionToServer(sub, user.id);
-        setPushActive(true);
-      } else if (sub) {
-        setPushActive(true);
-      }
+      if (sub && user) setPushActive(await sendSubscriptionToServer(sub));
     } finally {
       setPushLoading(false);
     }
@@ -60,7 +53,7 @@ export default function PriceAlerts() {
   async function handleDisablePush() {
     setPushLoading(true);
     try {
-      await unsubscribeFromPush(user?.id);
+      await unsubscribeFromPush();
       setPushActive(false);
     } finally {
       setPushLoading(false);
@@ -82,9 +75,9 @@ export default function PriceAlerts() {
   }
 
   function handleSelectItem(e) {
-    const itemId = e.target.value;
-    const flip   = flips.find(f => f.item_id === itemId);
-    setForm(f => ({ ...f, itemId, itemName: flip?.name ?? itemId }));
+    const itemName = e.target.value;
+    const item     = items.find(i => i.name.toLowerCase() === itemName.trim().toLowerCase());
+    setForm(f => ({ ...f, itemName, itemId: item?.item_id ?? '' }));
   }
 
   const vapidConfigured = !!import.meta.env.VITE_VAPID_PUBLIC_KEY;
@@ -98,7 +91,7 @@ export default function PriceAlerts() {
         actions={
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {/* Push notification toggle */}
-            {vapidConfigured && notifStatus !== 'denied' && (
+            {vapidConfigured && user && notifStatus !== 'denied' && (
               pushActive
                 ? <button className="btn-secondary btn-sm" onClick={handleDisablePush} disabled={pushLoading}>
                     <Smartphone size={13} /> Push On
@@ -108,7 +101,7 @@ export default function PriceAlerts() {
                   </button>
             )}
             {/* Browser notifications fallback */}
-            {!vapidConfigured && notifStatus !== 'granted' && (
+            {!(vapidConfigured && user) && notifStatus === 'default' && (
               <button className="btn-secondary btn-sm" onClick={handleRequestNotif}>
                 <BellRing size={13} /> Enable Notifications
               </button>
@@ -159,10 +152,11 @@ export default function PriceAlerts() {
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
               <div className="field" style={{ minWidth: 220 }}>
                 <label>Item</label>
-                <select value={form.itemId} onChange={handleSelectItem} required>
-                  <option value="">Select a bazaar item…</option>
-                  {flips.map(f => <option key={f.item_id} value={f.item_id}>{f.name}</option>)}
-                </select>
+                <input list="alert-items" value={form.itemName} onChange={handleSelectItem}
+                  placeholder="Search all bazaar items" required />
+                <datalist id="alert-items">
+                  {items.map(i => <option key={i.item_id} value={i.name} />)}
+                </datalist>
               </div>
               <div className="field">
                 <label>Price Type</label>

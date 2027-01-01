@@ -1,7 +1,6 @@
 import asyncio
 import os
 import sys
-from typing import Iterable
 import httpx
 
 from ..utils.hypixel import get_bazaar

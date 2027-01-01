@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import PageHeader from './ui/PageHeader';
 import { supabase, supabaseEnabled } from '../utils/supabase';
 import { useSupabaseUser } from '../hooks/useSupabaseUser';
+import { authHeader } from '../utils/pushNotifications';
 import { useUserData } from '../hooks/useUserData';
 
 const API_BASE        = import.meta.env.VITE_API_BASE ?? '/api';
@@ -75,8 +76,7 @@ export default function Account() {
     setDiscordLoading(true);
     setError('');
     try {
-      const state = btoa(user.id);
-      const res   = await fetch(`${API_BASE}/auth/discord/initiate?state=${state}`);
+      const res = await fetch(`${API_BASE}/auth/discord/initiate`, { headers: await authHeader() });
       if (!res.ok) throw new Error('Backend returned an error');
       const { url } = await res.json();
       window.location.href = url;
