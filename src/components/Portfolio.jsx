@@ -5,8 +5,9 @@ import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianG
 import PageHeader from './ui/PageHeader';
 import { useFetch } from '../hooks/useFetch';
 import { fetchBazaarPrices, fetchPriceBulk, formatCoins } from '../utils/api';
-import { supabase, supabaseEnabled } from '../utils/supabase';
-import { fetchUserData, saveUserData } from '../utils/supabaseStore';
+import { parseCsv, toCsv } from '../utils/csv';
+import { fetchPortfolio, savePortfolio } from '../utils/supabaseStore';
+import { useRemoteSync } from '../hooks/useRemoteSync';
 import { useSupabaseUser } from '../hooks/useSupabaseUser';
 import { useAuthModal } from '../hooks/useAuthModal';
 import { useUserData } from '../hooks/useUserData';
@@ -19,15 +20,9 @@ function loadPortfolio() {
   try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
   catch { return []; }
 }
-function savePortfolio(items) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-}
 function loadHistory() {
   try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); }
   catch { return []; }
-}
-function saveHistory(h) {
-  localStorage.setItem(HISTORY_KEY, JSON.stringify(h));
 }
 
 // Custom tooltip for the history chart
@@ -70,43 +65,13 @@ export default function Portfolio() {
   );
   const { data: manualData } = useFetch(manualFetcher, [items], { refreshInterval: 120_000 });
 
-  // Supabase sync — portfolio items
-  useEffect(() => {
-    let mounted = true;
-    async function loadRemote() {
-      if (!supabaseEnabled || !supabase || !user) return;
-      const { data } = await supabase
-        .from('user_portfolios').select('data').eq('user_id', user.id).maybeSingle();
-      if (mounted && data?.data) { setItems(data.data); savePortfolio(data.data); }
-    }
-    loadRemote();
-    return () => { mounted = false; };
-  }, [user]);
+  const applyItems   = useCallback(remote => { if (Array.isArray(remote)) setItems(remote); }, []);
+  const applyHistory = useCallback(remote => { if (Array.isArray(remote)) setHistory(remote); }, []);
+  useRemoteSync(user?.id, 'portfolio', items, applyItems, fetchPortfolio, savePortfolio);
+  useRemoteSync(user?.id, 'portfolio_history', history, applyHistory);
 
-  useEffect(() => {
-    async function syncRemote() {
-      if (!supabaseEnabled || !supabase || !user) return;
-      await supabase.from('user_portfolios').upsert({
-        user_id: user.id, data: items, updated_at: new Date().toISOString(),
-      });
-    }
-    syncRemote().catch(() => {});
-  }, [items, user]);
-
-  // Supabase sync — history
-  useEffect(() => {
-    let mounted = true;
-    async function loadRemoteHistory() {
-      if (!user) return;
-      const remote = await fetchUserData(user.id, 'portfolio_history');
-      if (mounted && Array.isArray(remote) && remote.length > 0) {
-        setHistory(remote);
-        saveHistory(remote);
-      }
-    }
-    loadRemoteHistory();
-    return () => { mounted = false; };
-  }, [user]);
+  useEffect(() => { localStorage.setItem(STORAGE_KEY, JSON.stringify(items)); }, [items]);
+  useEffect(() => { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); }, [history]);
 
   const priceMap = useMemo(() => {
     const map = {};
@@ -147,14 +112,8 @@ export default function Portfolio() {
       value: Math.round(totalValue),
     };
     // eslint-disable-next-line react-hooks/set-state-in-effect -- records a price that just arrived
-    setHistory(prev => {
-      // Keep last 90 snapshots
-      const next = [...prev.slice(-89), snapshot];
-      saveHistory(next);
-      if (user) saveUserData(user.id, 'portfolio_history', next).catch(() => {});
-      return next;
-    });
-  }, [totalValue, history, user]);
+    setHistory([...history.slice(-89), snapshot]);
+  }, [totalValue, history]);
 
   // Chart data — deduplicate by date label, keep last entry per day
   const chartData = useMemo(() => {
@@ -175,19 +134,19 @@ export default function Portfolio() {
       manualPrice: Number(form.manualPrice || 0),
       notes: form.notes.trim(),
     }];
-    setItems(next); savePortfolio(next);
+    setItems(next);
     setForm({ name: '', itemId: '', qty: 1, avgCost: '', manualPrice: '', notes: '' });
   }
 
   function removeItem(id) {
     const next = items.filter(i => i.id !== id);
-    setItems(next); savePortfolio(next);
+    setItems(next);
   }
 
   function exportCsv() {
-    const header = 'name,itemId,qty,avgCost,manualPrice';
-    const rows   = items.map(i => [i.name, i.itemId, i.qty, i.avgCost || 0, i.manualPrice || 0].join(','));
-    const blob   = new Blob([[header, ...rows].join('\n')], { type: 'text/csv' });
+    const header = ['name', 'itemId', 'qty', 'avgCost', 'manualPrice'];
+    const rows   = items.map(i => [i.name, i.itemId, i.qty, i.avgCost || 0, i.manualPrice || 0]);
+    const blob   = new Blob([toCsv([header, ...rows])], { type: 'text/csv' });
     const url    = URL.createObjectURL(blob);
     const a      = document.createElement('a');
     a.href = url; a.download = 'skyhelper-portfolio.csv'; a.click();
@@ -199,15 +158,13 @@ export default function Portfolio() {
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const lines  = String(reader.result).split(/\r?\n/).filter(Boolean);
-        const [, ...rows] = lines;
-        const parsed = rows.map((line, idx) => {
-          const [name, itemId, qty, avgCost, manualPrice] = line.split(',');
+        const [, ...rows] = parseCsv(String(reader.result));
+        const parsed = rows.map(([name, itemId, qty, avgCost, manualPrice], idx) => {
           if (!name) throw new Error(`Missing name on row ${idx + 2}`);
           return { id: Date.now() + idx, name: name.trim(), itemId: (itemId || '').trim().toUpperCase(), qty: Number(qty || 0), avgCost: Number(avgCost || 0), manualPrice: Number(manualPrice || 0) };
         });
         const next = [...items, ...parsed.filter(p => p.qty > 0)];
-        setItems(next); savePortfolio(next);
+        setItems(next);
       } catch (e) { setImportError(e.message || 'Failed to import CSV.'); }
     };
     reader.readAsText(file);
