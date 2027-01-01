@@ -4,7 +4,7 @@ import { useFetch } from '../hooks/useFetch';
 import PageHeader from './ui/PageHeader';
 import DataAge from './ui/DataAge';
 import { RECIPES, resolveRecipeCost } from '../data/recipes';
-import { fetchBazaarFlips, formatCoins } from '../utils/api';
+import { fetchBazaarPrices, formatCoins } from '../utils/api';
 
 // ── Sell speed ──────────────────────────────────────────────────────────────
 function sellSpeed(weeklyVol) {
@@ -193,15 +193,11 @@ function CraftBzTab() {
   const [quantity, setQuantity] = useState(1);
   const [search, setSearch]     = useState('');
 
-  const fetcher = useCallback(
-    (options = {}) => fetchBazaarFlips(0, 0, 500, options),
-    []
-  );
-  const { data, loading, reload } = useFetch(fetcher, []);
+  const { data, loading, reload } = useFetch(fetchBazaarPrices);
 
   const prices = useMemo(() => {
     const map = {};
-    for (const f of data?.flips ?? []) {
+    for (const f of data?.items ?? []) {
       map[f.item_id] = f.sell_price;
     }
     return map;
@@ -210,7 +206,7 @@ function CraftBzTab() {
   // Weekly volume map for sell speed
   const volumes = useMemo(() => {
     const map = {};
-    for (const f of data?.flips ?? []) {
+    for (const f of data?.items ?? []) {
       map[f.item_id] = f.weekly_volume;
     }
     return map;
