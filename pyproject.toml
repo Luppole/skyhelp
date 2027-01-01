@@ -12,3 +12,9 @@ dependencies = [
   "redis==5.0.8",
 ]
 
+
+[tool.ruff.lint]
+select = ["E9", "F"]
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
