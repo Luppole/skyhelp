@@ -1,16 +1,13 @@
 import { useState, useMemo } from 'react';
 import { BookOpen, Target, TrendingUp } from 'lucide-react';
 import PageHeader from './ui/PageHeader';
-import { SKILL_XP_TABLE, SKILL_NAMES, xpToLevel } from '../utils/skyblock';
-import { formatCoins } from '../utils/api';
+import { SKILL_NAMES, skillXpTable, xpToLevel } from '../utils/skyblock';
 import { useUserData } from '../hooks/useUserData';
 
 const SKILL_ICONS = {
   farming: '🌾', mining: '⛏️', combat: '⚔️', foraging: '🌲', fishing: '🎣',
-  enchanting: '✨', alchemy: '⚗️', carpentry: '🪚', runecrafting: '🔮', social: '🤝',
+  enchanting: '✨', alchemy: '⚗️', taming: '🐾', carpentry: '🪚', runecrafting: '🔮', social: '🤝',
 };
-
-const MAX_LEVEL = 60;
 
 // XP sources with approx XP/hour rates
 const XP_SOURCES = {
@@ -74,7 +71,7 @@ export default function SkillPlanner() {
     const main = SKILL_NAMES.slice(0, 7);
     const parsed = main.map(skill => {
       const xp = Number(skills[skill]?.xp || 0);
-      const info = xpToLevel(xp, SKILL_XP_TABLE);
+      const info = xpToLevel(xp, skillXpTable(skill));
       return { skill, xp, ...info };
     });
 
@@ -83,16 +80,18 @@ export default function SkillPlanner() {
     // XP needed per skill to reach targetAvg
     // We need total levels = targetAvg * count
     // Simplify: distribute target evenly
-    const targetLevel = Math.min(targetAvg, MAX_LEVEL);
     const plan = parsed.map(p => {
+      const table = skillXpTable(p.skill);
+      // Some skills stop before the target, so aim for their highest level instead.
+      const targetLevel = Math.min(targetAvg, table.length - 1);
       const needed = p.level >= targetLevel ? 0 :
-        SKILL_XP_TABLE[targetLevel] - p.xp;
+        table[targetLevel] - p.xp;
       const src = selectedSource[p.skill] ?
         XP_SOURCES[p.skill]?.find(s => s.name === selectedSource[p.skill]) :
         XP_SOURCES[p.skill]?.[0];
       const effectiveRate = src ? (src.xpPerHour * boosterMult) : 50_000;
       const hoursNeeded = needed > 0 ? (needed / effectiveRate) : 0;
-      return { ...p, xpNeeded: Math.max(0, needed), hoursNeeded: Math.round(hoursNeeded * 10) / 10, src };
+      return { ...p, targetLevel, targetXp: table[targetLevel], xpNeeded: Math.max(0, needed), hoursNeeded: Math.round(hoursNeeded * 10) / 10, src };
     });
 
     const totalHours = plan.reduce((s, p) => s + p.hoursNeeded, 0);
@@ -157,8 +156,8 @@ export default function SkillPlanner() {
         <div style={{ flex: 1, minWidth: 300 }}>
           {analysis.plan.map(p => {
             const done = p.xpNeeded === 0;
-            const pctToTarget = p.level >= targetAvg ? 100 :
-              Math.min(100, (p.xp / (SKILL_XP_TABLE[targetAvg] || 1)) * 100);
+            const pctToTarget = p.level >= p.targetLevel ? 100 :
+              Math.min(100, (p.xp / (p.targetXp || 1)) * 100);
             return (
               <div key={p.skill} className={`card ${done ? 'card--glow-green' : ''}`}
                 style={{ marginBottom: 12 }}>
@@ -171,7 +170,7 @@ export default function SkillPlanner() {
                         {done && <span className="tag tag-green" style={{ marginLeft: 6, fontSize: 10 }}>✓ DONE</span>}
                       </div>
                       <div className="text-muted" style={{ fontSize: 12 }}>
-                        Level {p.level} → {targetAvg} target
+                        Level {p.level} → {p.targetLevel} target
                       </div>
                     </div>
                   </div>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Calculator } from 'lucide-react';
 import PageHeader from './ui/PageHeader';
-import { calcBazaarFlip, calcCraftProfit, calcEnchantingROI, xpToLevel, SKILL_XP_TABLE, SKILL_NAMES } from '../utils/skyblock';
+import { calcBazaarFlip, calcCraftProfit, calcEnchantingROI, xpToLevel, skillXpTable, SKILL_NAMES } from '../utils/skyblock';
 import { formatCoins } from '../utils/api';
 
 const TABS = [
@@ -168,18 +168,26 @@ function EnchantingCalc() {
 // ── Skill XP Lookup ─────────────────────────────────────────────────────────
 
 function XPLookup() {
+  const [skill, setSkill]   = useState(SKILL_NAMES[0]);
   const [rawXP, setRawXP]   = useState('');
   const [result, setResult] = useState(null);
 
   function calculate() {
     if (!rawXP) return;
-    setResult(xpToLevel(Number(rawXP), SKILL_XP_TABLE));
+    setResult(xpToLevel(Number(rawXP), skillXpTable(skill)));
   }
 
   return (
     <div className="calc-layout">
       <div className="card calc-form">
         <div className="card__title">Skill XP Lookup</div>
+        <Field label="Skill">
+          <select value={skill} onChange={e => { setSkill(e.target.value); setResult(null); }}>
+            {SKILL_NAMES.map(name => (
+              <option key={name} value={name}>{name.charAt(0).toUpperCase() + name.slice(1)}</option>
+            ))}
+          </select>
+        </Field>
         <Field label="Raw XP">
           <input type="number" value={rawXP} onChange={e => setRawXP(e.target.value)}
             placeholder="e.g. 3500000"
