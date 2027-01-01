@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import { RefreshCw, TrendingUp, Star } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import { useFetch } from '../hooks/useFetch';
@@ -9,7 +9,7 @@ import DataAge from './ui/DataAge';
 import BazaarDrawer from './BazaarDrawer';
 import { fetchBazaarFlips, formatCoins, formatNumber } from '../utils/api';
 import { useSupabaseUser } from '../hooks/useSupabaseUser';
-import { fetchUserData, saveUserData } from '../utils/supabaseStore';
+import { useRemoteSync } from '../hooks/useRemoteSync';
 import { useUserData } from '../hooks/useUserData';
 
 const REFRESH_OPTIONS = [
@@ -67,28 +67,10 @@ export default function Bazaar() {
     });
   }
 
-  useEffect(() => {
-    let mounted = true;
-    async function loadRemote() {
-      if (!user) return;
-      const remoteWatch = await fetchUserData(user.id, 'bazaar_watchlist');
-      const remotePresets = await fetchUserData(user.id, 'bazaar_presets');
-      if (mounted && Array.isArray(remoteWatch)) setWatchlist(remoteWatch);
-      if (mounted && Array.isArray(remotePresets)) setPresets(remotePresets);
-    }
-    loadRemote();
-    return () => { mounted = false; };
-  }, [user]);
-
-  useEffect(() => {
-    if (!user) return;
-    saveUserData(user.id, 'bazaar_watchlist', watchlist).catch(() => {});
-  }, [watchlist, user]);
-
-  useEffect(() => {
-    if (!user) return;
-    saveUserData(user.id, 'bazaar_presets', presets).catch(() => {});
-  }, [presets, user]);
+  const applyWatchlist = useCallback(remote => { if (Array.isArray(remote)) setWatchlist(remote); }, []);
+  const applyPresets   = useCallback(remote => { if (Array.isArray(remote)) setPresets(remote); }, []);
+  useRemoteSync(user?.id, 'bazaar_watchlist', watchlist, applyWatchlist);
+  useRemoteSync(user?.id, 'bazaar_presets', presets, applyPresets);
 
   function savePreset() {
     if (!presetName.trim()) return;
