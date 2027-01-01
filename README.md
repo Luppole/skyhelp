@@ -1,104 +1,86 @@
 # SkyHelper
 
-SkyHelper is a production-ready Hypixel SkyBlock analytics suite with a React frontend and FastAPI backend. It provides real time market intel (Bazaar flips, Auction House search, sniper), player analytics, and toolkits for profits, skills, and planning.
+Live market tools and player stats for Hypixel SkyBlock: **[skyhelp.vercel.app](https://skyhelp.vercel.app)**
 
-## Features
-- Bazaar flip finder with price history and watchlist
-- Auction House search across a full in-memory index
-- AH BIN sniper with configurable threshold
-- Player stats, skills, slayers, and dungeons
-- Net worth estimator
-- Mayor and event tracker
-- Responsive UI with mobile navigation and error boundary
+[![CI](https://github.com/Luppole/skyhelp/actions/workflows/ci.yml/badge.svg)](https://github.com/Luppole/skyhelp/actions/workflows/ci.yml)
 
-## Architecture
-- Frontend: React 19 + Vite + Recharts
-- Backend: FastAPI + httpx + slowapi caching and rate limits
-- Data: Hypixel API, playerdb for UUID lookup
+![Dashboard with the best Bazaar flips right now](docs/screenshots/dashboard.png)
 
-## Requirements
-- Node.js 18+
-- Python 3.11+
-- Hypixel API key (server side)
+## What it does
 
-## Environment
-Copy `.env.example` to `.env` and fill in your values.
+**Find profit**
+- Bazaar flips by profit, margin and volume, with price history and a watchlist
+- Auctions listed well below the usual price
+- Craft flips that work out the cost through every step of a recipe
+- Shard fusion, dungeon chests, slayers and minions, at live prices
 
-```
-HYPIXEL_API_KEY=your_key_here
-ALLOWED_ORIGINS=http://localhost:5173
-VITE_API_BASE=/api
-REDIS_URL=redis://localhost:6379/0
-VITE_SUPABASE_URL=https://your-project.supabase.co
-VITE_SUPABASE_ANON_KEY=your-anon-key
-VITE_ITEM_ICON_BASE=https://your-cdn.com/item/{id}
-```
+**Know your player**
+- Skills, slayers, Catacombs, inventories and auctions for any player
+- Net worth with a breakdown, and snapshots over time
+- A portfolio of your items with profit and loss
 
-## Local development
+**Plan ahead**
+- Price alerts for any Bazaar item, in the browser or as push notifications
+- Skill, farming, reforge and drop chance calculators
+- The current mayor and the election
 
-Backend:
-```
+Everything works without an account. Signing in syncs your data between devices. There is also a [Discord bot](backend/discord_bot/bot.py).
+
+| Auctions below market price | Cost of a craft, step by step |
+| --- | --- |
+| ![Auction sniper](docs/screenshots/sniper.png) | ![Craft flips](docs/screenshots/craft-chain.png) |
+
+## Built with
+
+| Part | Technology |
+| --- | --- |
+| Frontend | React 19, Vite, Recharts |
+| Backend | FastAPI, httpx, in-memory or Redis cache |
+| Accounts | Supabase (optional) |
+| Hosting | Vercel, with the backend as a Python function under `/api` |
+
+## Run it
+
+You need Node.js 20 or newer and Python 3.11 or newer.
+
+```sh
+cp .env.example .env
 python -m venv .venv
-.\.venv\Scripts\activate
-pip install -r backend\requirements.txt
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r backend/requirements-dev.txt
 uvicorn backend.main:app --reload
 ```
 
-Frontend:
-```
+In a second terminal:
+
+```sh
 npm install
 npm run dev
 ```
-Vite proxies browser requests from `/api/*` to the backend (and strips the `/api` prefix).
 
-## Production build
-```
-npm run build
-npm run preview
-```
+Market pages work with no keys. Player pages need a [Hypixel API key](https://developer.hypixel.net) in `HYPIXEL_API_KEY`.
 
-## Vercel deployment (frontend + backend)
-This repo is set up for a single Vercel project:
-- Frontend is built as a static Vite site (`dist/`).
-- Backend runs as a Vercel Python Function mounted at `/api` via `api/index.py`.
+To check changes, run `npm run lint`, `npm test`, `npm run build`, `ruff check backend api` and `pytest`.
 
-Set these environment variables in Vercel:
-- `HYPIXEL_API_KEY` (required for player endpoints)
-- `REDIS_URL` (optional, enables Redis cache)
-- `ALLOWED_ORIGINS` (optional; same-origin calls don’t need it)
-- `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (optional, if using Supabase features)
+## Settings
 
-## Health checks
-```
-GET /api/healthz
-GET /api/status
-```
+All settings go in `.env`, or in the Vercel project.
 
-## Supabase setup
-Run the SQL in `supabase/schema.sql` inside the Supabase SQL editor. This creates:
-- `events` for page view analytics
-- `user_data` for saved presets/searches/alerts
-- `user_portfolios` for portfolio sync
+| Name | Needed for |
+| --- | --- |
+| `HYPIXEL_API_KEY` | Player stats and net worth |
+| `REDIS_URL` | A cache that is shared between servers |
+| `ALLOWED_ORIGINS` | A frontend on another domain |
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Accounts and sync |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Push notifications and linking Discord. Keep the key on the server |
+| `VITE_VAPID_PUBLIC_KEY`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_EMAIL` | Push notifications. Make keys with `python -m backend.tools.generate_vapid_keys` |
+| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_REDIRECT_URI`, `FRONTEND_URL` | Linking a Discord account |
+| `DISCORD_BOT_TOKEN`, `DISCORD_BOT_API_BASE` | The Discord bot, started with `python -m backend.run_bot` |
 
-RLS policies are included to restrict access to the authenticated user.
+For accounts, run `supabase/schema.sql` and then `supabase/migrations/002_player_tracking.sql` in the Supabase SQL editor. `supabase/storage.sql` adds a place for item icons, which `python -m backend.tools.icon_importer` can fill.
 
-### Storage for item images
-Run `supabase/storage.sql` to create the `item-icons` bucket and policies.
-Then set:
-```
-VITE_ITEM_ICON_BASE=https://YOUR_PROJECT.supabase.co/storage/v1/object/public/item-icons/{id}.png
-```
+Push alerts are checked by a server that keeps running. On Vercel there is none, so alerts there work only while the page is open.
 
-### Optional: Icon importer (requires your licensed icon source)
-If you have a licensed CDN with item icons, set:
-```
-SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
-ICON_SOURCE_BASE=https://your-cdn.com/items/{id}.png
-ICON_BUCKET=item-icons
-```
-Then run:
-```
-python -m backend.tools.icon_importer 200
-```
-This uploads icons into Supabase Storage for the UI to display.
+---
+
+SkyHelper is not affiliated with Hypixel or Mojang.
